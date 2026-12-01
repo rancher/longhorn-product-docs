@@ -1,7 +1,7 @@
 = Important Notes
 :description: Read the important notes to learn about changes, limitations, and migration steps for SUSE Storage v1.13.0
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-11-06
+:revdate: 2026-12-01
 :page-revdate: {revdate}
 :current-version: {page-component-version}
 
@@ -24,57 +24,278 @@ For more information, see https://github.com/longhorn/longhorn/issues/12552[#125
 
 === Optional restriction of CSI controller Secret access
 
-{longhorn-product-name} v{patch-version} runs the CSI controller sidecars with the dedicated `longhorn-csi-service-account`, separate from the Longhorn manager and node plugin. The base `longhorn-csi-role` and `longhorn-csi-bind` remain Secret-free.
+{longhorn-product-name} v{patch-version} runs the CSI controller sidecars with the dedicated `longhorn-csi-service-account`, separate from the Longhorn Manager and node plugin. The base `longhorn-csi-role` and `longhorn-csi-bind` remain Secret-free.
 
-The released Helm chart and static installation manifests grant the CSI service account *cluster-wide `get` access to core Kubernetes Secrets by default*. The grant is implemented by `longhorn-csi-secret-role` and `longhorn-csi-secret-bind`: the ClusterRole contains only `get` on `secrets`, and the ClusterRoleBinding names exactly `longhorn-csi-service-account` in the {longhorn-product-name} release namespace. This broad grant is intentional for CSI sidecar compatibility; review it against your cluster's Secret access policy.
+The released Helm chart and static installation manifests grant the CSI service account *cluster-wide `get` access to core Kubernetes Secrets by default*. The grant is implemented by `longhorn-csi-secret-role` and `longhorn-csi-secret-bind`: the ClusterRole contains only `get` on `secrets`, and the ClusterRoleBinding names exactly `longhorn-csi-service-account` in the {longhorn-product-name} release namespace. This broad grant is intentional for CSI sidecar compatibility. Review it against your cluster's Secret access policy.
 
-The default grant is rendered for both fresh and upgraded installations, regardless of StorageClass parameters. It is static and installation-controlled: it is not created or removed by `longhorn-driver-deployer` startup, so changing StorageClasses does not trigger reconciliation and no deployer restart is needed. Deleting it is not automatically reversed by the deployer; only a later apply with the grant enabled can recreate it. Helm users who do not want controller-side Secret access must set `csi.allowControllerSecretAccess=false`; Helm then renders neither `longhorn-csi-secret-role` nor `longhorn-csi-secret-bind`.
+The default grant is rendered for both fresh and upgraded installations, regardless of StorageClass parameters. It is static and installation-controlled: it is not created or removed by `longhorn-driver-deployer` startup, so changing StorageClasses does not trigger reconciliation and no deployer restart is needed. Deleting it is not automatically reversed by the deployer. Only a later apply with the grant enabled can re-create it. Helm users who do not want controller-side Secret access must set `csi.allowControllerSecretAccess=false`. Helm then renders neither `longhorn-csi-secret-role` nor `longhorn-csi-secret-bind`.
 
 Before disabling access, remove historical provisioner-side Secret parameters from StorageClasses using the migration guide below. Otherwise, new provisioning with those classes can fail. Review any custom controller-side Secret requirements separately.
 
-For installations managed by applying a release manifest, opt out by deleting `longhorn-csi-secret-bind` and keeping that binding out of every future apply. The now-unbound `longhorn-csi-secret-role` may also be removed. Verify the local manifest or overlay will not restore either object. If access is disabled, existing workloads continue to use their node-side Secret references; do not edit or replace their PVs, rotate their encryption keys, or delete their encryption Secrets.
+For installations managed by applying a release manifest, opt out by deleting `longhorn-csi-secret-bind` and keeping that binding out of every future apply. The now-unbound `longhorn-csi-secret-role` may also be removed. Verify the local manifest or overlay will not restore either object. If access is disabled, existing workloads continue to use their node-side Secret references. Do not edit or replace their PVs, rotate their encryption keys, or delete their encryption Secrets.
 
-The optional encrypted-volume Secret covers the historical StorageClass-only cleanup for administrators who choose to opt out. StorageClass parameters are immutable, so the procedure recreates each same-name class after removing only historical `csi.storage.k8s.io/provisioner-secret-*` parameters. Preserve all other fields, including node-side Secret parameters, labels, annotations, and default-class designation. The procedure does not touch existing PVCs, PVs, Longhorn volumes, CSI volume handles, or PV deletion annotations; no backup, detach, rebind, or PV replacement is required. A best-effort Secret read during a later deletion may be logged as denied by the external-provisioner, but deletion continues; do not restore broad controller access or remove PV deletion annotations to suppress that message.
+The optional encrypted-volume Secret covers the historical StorageClass-only cleanup for administrators who choose to opt out. StorageClass parameters are immutable, so the procedure recreates each same-name class after removing only historical `csi.storage.k8s.io/provisioner-secret-*` parameters. Preserve all other fields, including node-side Secret parameters, labels, annotations and default-class designation. The procedure does not touch existing PVCs, PVs, Longhorn volumes, CSI volume handles, or PV deletion annotations. No backup, detach, rebind or PV replacement is required. A best-effort Secret read during a later deletion may be logged as denied by the external-provisioner, but deletion continues. Do not restore broad controller access or remove PV deletion annotations to suppress that message.
 
 This SC-only migration is documented only for historical provisioner-only parameters. Do not assume that custom `controller-publish-secret-*`, `controller-expand-secret-*`, generic Secret parameters, deprecated parameter spellings, or other custom controller configurations become safe or preserve controller-side behavior after the cleanup.
 
-== V2 Data Engine
+== General
 
-=== General Availability
+=== Kubernetes Version Requirement
 
-The V2 Data Engine became generally available in {longhorn-product-name} v1.12.0. This milestone reflects improvements in stability, networking support, and feature maturity, making V2 volumes suitable for production use in supported environments.
+Because the CSI external provisioner is upgraded to v6.3.0 or later, all clusters must be running Kubernetes v1.34 or later before upgrading to {longhorn-product-name} v{patch-version}.
 
-{longhorn-product-name} v1.13.0 builds on that GA foundation with xref:_live_upgrade[live upgrade] support for V2 volumes and refined V2 linked-clone feature. It also continues to improve V2 volume stability.
+=== Manual Checks Before Upgrade
 
-For a summary of the current V1 and V2 behavior differences and feature parity, see xref:data-engine-comparison.adoc[Data Engine Comparison].
+Automated pre-upgrade checks do not cover all scenarios. Manual checks via `kubectl` or the UI are recommended:
 
-For more information, see https://github.com/longhorn/longhorn/issues/6229[#6229].
+* For V2 Data Engine volumes, check the xref:upgrades/longhorn-components/v2-instance-upgrade.adoc#_prerequisites[V2 live upgrade prerequisites]. If your deployment does not meet these prerequisites, detach all V2 volumes and ensure their replicas are stopped before upgrading.
+* Avoid upgrading when volumes are in the `"Faulted"` state, as unusable replicas may be deleted, causing permanent data loss if no backups exist.
+* Avoid upgrading if a failed BackingImage exists. See xref:volumes/backing-images/backing-images.adoc[Backing Image] for details.
+* Create a xref:snapshots-backups/system-backups/create-system-backup.adoc[Longhorn system backup] before upgrading to ensure recoverability.
 
-=== Important Note
+== V2 Data Engine Notices
+
+=== Longhorn System Upgrade
+
+xref:upgrades/longhorn-components/v2-instance-upgrade.adoc[V2 Data Engine live upgrade] to {longhorn-product-name} v{patch-version} is supported from {longhorn-product-name} v1.12.2 or later. Upgrades from earlier versions, such as {longhorn-product-name} v1.12.0 and v1.12.1, do not support V2 Data Engine live upgrade.
+
+A live upgrade to v1.13.0 deleted user-created snapshots of V2 volumes. This is fixed in {longhorn-product-name} v{patch-version}. See xref:_user_snapshots_deleted_during_v2_live_upgrade[User Snapshots Deleted During V2 Live Upgrade].
+
+For more information, see xref:upgrades/longhorn-components/v2-instance-upgrade.adoc[V2 Data Engine live upgrade].
+
+=== Periodic Backups Recommended for V2 Volumes
+
+In the V2 Data Engine, if a snapshot deletion or system-snapshot purge fails or is interrupted partway through (for example, by a disk I/O error, exhausted metadata pages, an `spdk_tgt` crash, an instance-manager pod restart, or a node reboot), inconsistent blobstore metadata can cause V2 volume data corruption, `spdk_tgt` crashes, or a disk lvstore load failure.
+
+To protect against potential data loss, configure periodic backups for V2 volumes and avoid restarting V2 instance-manager pods or rebooting nodes while snapshots are being deleted or purged.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14474[#14474].
 
 ==== Volume Attach Latency at Scale
 
 In environments with a growing number of attached V2 volumes, increased attach latency has been observed for subsequent volumes. Initial analysis suggests this may be related to NVMe-TCP connection handling at scale, though the precise layer (SPDK user-space or Linux kernel) has not yet been identified. Further investigation is in progress. For follow-up status, see https://github.com/longhorn/longhorn/issues/13241[#13241].
 
-==== ARM64 NVMe-backed Block-Type Node Disk Limitation
+=== ARM64 NVMe-backed Block-Type Node Disk Limitation
 
 On ARM64 systems, V2 volumes may experience stuck I/O when SPDK is configured with two or more CPU cores and node disks use the NVMe driver. The root cause may lie in either the Linux kernel or SPDK itself, and further investigation is required. As a workaround, use xref:nodes/multiple-disks.adoc#_using_aio_disks[AIO-backed node disks] instead of xref:nodes/multiple-disks.adoc#_using_nvme_disks[NVMe-backed node disks] on ARM64 systems. For follow-up status, see https://github.com/longhorn/longhorn/issues/13243[#13243].
 
+=== UBLK Frontend Kernel Limitation
 
-
-==== UBLK Frontend Kernel Limitation
-
-This feature is experimental. On kernel v6.17, attaching a UBLK volume can cause a kernel panic. Do not use the UBLK frontend on this kernel version.
+This feature is experimental. On kernel v6.17, attaching a UBLK volume can cause a kernel panic. Do not use the UBLK front end on this kernel version.
 
 For more information, see https://github.com/longhorn/longhorn/issues/13509[#13509] and xref:v2-data-engine/ublk-frontend-support.adoc[UBLK Frontend Support].
 
-==== {longhorn-product-name} System Upgrade
+== Changes in v1.13.1
 
-V2 live upgrade to v1.13.0 is *not supported*. During a live upgrade, replicas are rebuilt while volumes are serving I/O, and several V2 replica rebuild and live-upgrade issues discovered after v1.13.0 (https://github.com/longhorn/longhorn/issues/14411[#14411], https://github.com/longhorn/longhorn/issues/14482[#14482], https://github.com/longhorn/longhorn/issues/14424[#14424], and https://github.com/longhorn/longhorn/issues/14353[#14353]) can cause `spdk_tgt` in the instance-manager pods to crash or the upgrade to get stuck. Detach all V2 volumes and ensure their replicas are stopped before upgrading to v1.13.0.
+=== V2 Data Engine
 
-=== Full Interrupt Mode
+==== Dedicated CPU Core for the SPDK Admin Reactor
 
-Interrupt mode for the V2 Data Engine, available since v1.10.0, no longer polls for I/O completions in {longhorn-product-name} v{patch-version}. The kernel wakes the V2 Data Engine when I/O completes, so idle instance-manager pods use very little CPU. Latency can be slightly higher than in polling mode under sustained heavy I/O.
+When `data-engine-cpu-mask` or `data-engine-number-of-cpu-cores` assigns two or more cores, the lowest core in the mask now runs only the SPDK admin reactor, which handles management RPCs. The remaining cores run the I/O pollers for the NVMe-oF target and the UBLK target. Previously, that core handled both, so heavy I/O could delay RPC processing and cause timeouts. With a single core, the admin reactor and the pollers still share it.
+
+[IMPORTANT]
+====
+Assign at least 2 CPU cores to the V2 Data Engine to keep it stable. One of those cores is reserved for the admin reactor, so the default two-core mask leaves one core for I/O. If a node needs more I/O capacity, add more cores.
+====
+
+For more information, see:
+* https://github.com/longhorn/longhorn/issues/14190[#14190]
+* xref:longhorn-system/settings.adoc#_data_engine_cpu_mask[Data Engine CPU Mask]
+* xref:longhorn-system/settings.adoc#_data_engine_number_of_cpu_cores[Data Engine Number of CPU Cores]
+
+==== V2 Volume Expansion Keeps the Front end Connected
+
+Expanding a replicated V2 volume no longer disconnects the front end. Previously, the expansion tore down and recreated the NVMe-oF target.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14580[#14580].
+
+==== Settings and Images Synced During Instance Manager Upgrade
+
+After an instance manager upgrade, the `spec.image` and `status.currentImage` of replicated V2 volumes, engines and replicas are now updated to the instance manager image they run. Previously, `spec.image` kept the old image, which left the resources out of sync with the running instance manager.
+
+The `data-engine-log-level` and `data-engine-log-flags` settings are now applied to the new instance manager while an in-place upgrade is in progress. Previously, the sync was skipped until the upgrade completed, so the new instance manager logged at `DEBUG`, which slowed replica rebuilds and could leave the upgrade waiting for healthy volumes.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14317[#14317] and https://github.com/longhorn/longhorn/issues/14390[#14390].
+
+==== Larger Default iobuf Large Pool Size
+
+The default value of `data-engine-iobuf-large-pool-size` is now `6144` instead of `1024`. The larger pool takes 792 MiB of the memory set by `Data Engine Memory Size`, which is 2048 MiB by default.
+
+The new default applies to new installations. An upgraded cluster keeps its current value, so set `data-engine-iobuf-large-pool-size` to `6144` after the upgrade to use the larger pool.
+
+The larger pool gives V2 replica rebuilds under heavy writes more headroom. See xref:_v2_replica_rebuild_under_load_and_with_snapshots[V2 Replica Rebuild Under Load and With Snapshots].
+
+[IMPORTANT]
+====
+On hosts with 4 or more NUMA nodes, or if you have lowered `Data Engine Memory Size`, `spdk_tgt` might not start with a value of `6144`. In that case, increase `Data Engine Memory Size` and the hugepages on the host, or set this value closer to `1024`.
+====
+
+For more information, see https://github.com/longhorn/longhorn/issues/14589[#14589] and xref:longhorn-system/settings.adoc#_data_engine_iobuf_large_pool_size[Data Engine iobuf Large Pool Size].
+
+=== Node and Disk Management
+
+==== Disk Config Not Regenerated on an Unmounted Disk Path
+
+{longhorn-product-name} no longer creates a new disk config for a disk that already has a recorded UUID. If the disk's file system is not mounted (for example, after a node reboot), the disk stays `Ready=False` with reason `DiskFilesystemChanged` until the file system is mounted.
+
+Previously, {longhorn-product-name} found no config file at the empty mount point and created a new one. This wrote a `longhorn-disk.cfg` with a new UUID and a `replicas` directory to whatever was behind the path, such as the root file system.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14102[#14102].
+
+==== Backing Image Manager Restart After Disk Recovery
+
+When a disk becomes `Ready` again (for example, after its file system is remounted), {longhorn-product-name} now recreates the backing image manager pod on that disk. Previously, the pod could not see the backing image files on the remounted disk.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14111[#14111].
+
+==== Block-Type Disks After Node Reboot
+
+V2 block-type disks on virtio devices (for example, `0000:05:00.0`) no longer stay `Unschedulable` after a node reboot. Previously, {longhorn-product-name} looked for the disk's logical volume store before the device had finished loading, failed to add the disk, and could not retry.
+
+For more information, see https://github.com/longhorn/longhorn/issues/12197[#12197].
+
+### Networking and Security
+
+#### V1 iSCSI Rule Removed From the Default Instance Manager NetworkPolicy
+
+With `networkPolicies.restrictInternalTraffic=true` and an empty `networkPolicies.v1DataEngineInitiatorSourceCIDRs`, the instance-manager NetworkPolicy no longer renders a TCP/3260 rule. Previously, the rule had no source restriction, so any pod that could reach an instance-manager pod could log in to the V1 iSCSI target. The V1 initiator runs on the same node as its target, and Kubernetes NetworkPolicy always allows traffic from the pod's own node, so the default configuration is not affected.
+
+[IMPORTANT]
+====
+If your CNI or mesh rewrites the source address of host traffic (for example, Istio Ambient), or if initiators on other hosts connect to the iSCSI front end, add their source CIDRs to `networkPolicies.v1DataEngineInitiatorSourceCIDRs` before you upgrade. Otherwise, V1 volumes can fail to attach.
+====
+
+The rule is also removed from `longhorn.yaml` and `longhorn-okd.yaml`. For manifest installations, apply a separate NetworkPolicy for TCP/3260 instead.
+
+For more information, see:
+* https://github.com/longhorn/longhorn/issues/14416[#14416]
+* xref:longhorn-system/networking/network-policy.adoc[Network Policy]
+
+==== Development Packages Removed From Runtime Images
+
+The instance-manager image no longer includes the `-devel` packages and build tools that were only needed at build time. This reduces image size and the number of packages reported by vulnerability scanners.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14135[#14135].
+
+=== Helm Chart
+
+==== Topology Spread Constraints for Longhorn Global Manager
+
+The Helm chart adds `longhornGlobalManager.topologySpreadConstraints` (default `[]`) so the `longhorn-global-manager` replicas can be spread across zones or nodes.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14224[#14224] and xref:longhorn-system/settings.adoc#_longhorn_global_manager_settings[Longhorn Global Manager Settings].
+
+=== Important Fixes
+
+==== Data Loss During V1 Replica Rebuild With Unaligned Concurrent Writes
+
+A V1 volume no longer loses data when a write whose offset or length is not a multiple of 4 KiB arrives while a replica is rebuilding. Previously, such a write could overwrite a concurrent write to the same 4 KiB block with stale data.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14447[#14447].
+
+==== Missing Data After Fast Replica Rebuild
+
+Fast replica rebuild no longer skips a snapshot file whose content was changed by a snapshot purge. Previously, the purge left the old checksum file in place, so the rebuild skipped the file and the rebuilt replica was missing data.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14096[#14096].
+
+==== User Snapshots Deleted During V2 Live Upgrade
+
+A V2 Data Engine live upgrade now keeps the user-created snapshots of V2 volumes. Previously, a live upgrade to v1.13.0 deleted them.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14582[#14582].
+
+==== V2 Replica Rebuild Under Load and With Snapshots
+
+Three problems with V2 replica rebuilds are fixed.
+
+* Heavy writes during replica rebuilds no longer stop I/O on every V2 volume on the node. Previously, I/O stayed stopped until the instance-manager pod was deleted. See https://github.com/longhorn/longhorn/issues/14589[#14589].
+* A rebuild that starts during a snapshot operation no longer deadlocks with it. Previously, the rebuild failed after about 3 minutes and the volume's I/O stayed suspended. See https://github.com/longhorn/longhorn/issues/14619[#14619].
+* A snapshot taken a few seconds before a rebuild starts is now kept. Previously, {longhorn-product-name} deleted it when the rebuild finished, and restoring from its CSI VolumeSnapshot failed. See https://github.com/longhorn/longhorn/issues/14596[#14596].
+
+==== SPDK Target Crashes
+
+Several `spdk_tgt` crashes in the V2 instance manager are fixed. A crash restarts every V2 replica and engine on the node.
+
+* Double free in the NVMe-oF unmap path. See https://github.com/longhorn/longhorn/issues/14482[#14482].
+* Assertion in `bdev_channel_destroy_resource` when a replica's parent was changed under I/O after a suspend timeout. See https://github.com/longhorn/longhorn/issues/14411[#14411].
+* Race in `blob_insert_cluster_msg` when a snapshot was taken while writes allocated new clusters. See https://github.com/longhorn/longhorn/issues/14353[#14353].
+* Multiple NVMe-oF transports created by concurrent expose requests. See https://github.com/longhorn/longhorn/issues/14399[#14399].
+* Abort on every disk load after deleting a snapshot that was smaller than its child and whose size was not a multiple of 512 MiB. See https://github.com/longhorn/longhorn/issues/14344[#14344].
+* Large block reads in interrupt mode. See https://github.com/longhorn/longhorn/issues/14095[#14095].
+
+==== V1 Instance Manager Panic During Replica Rebuild
+
+The V1 instance manager no longer panics when it checks snapshot checksum status while a replica is rebuilding. Previously, the panic took down every V1 engine on the node.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14251[#14251].
+
+==== V2 DR Volume Faulted on Backupstore Lock Conflict
+
+A V2 DR volume now retries a restore when another operation, such as a backup deletion, holds the backupstore lock. Previously, the volume became `Faulted`.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14085[#14085].
+
+==== Unnecessary Rebuilds After Transient Failures
+
+Two short-lived failures no longer cause {longhorn-product-name} to rebuild healthy replicas.
+
+* When a longhorn-manager pod is briefly not ready, such as during a restart or an upgrade, replica auto-balance now waits up to 3 minutes before it rebuilds the replicas of that node on other nodes. See https://github.com/longhorn/longhorn/issues/13941[#13941].
+* When a request for a replica's snapshot purge or restore status fails on a dropped connection, {longhorn-product-name} now retries the request. Previously, one failed request marked the replica as failed, and a volume with a single replica could become `Faulted`. See https://github.com/longhorn/longhorn/issues/13943[#13943].
+
+==== V1 iSCSI Login Deadlock
+
+A V1 volume no longer fails to attach when the kernel reads from the device during iSCSI login. Previously, the engine could not serve these reads until the login returned, so the login timed out and the volume kept detaching and reattaching.
+
+For more information, see https://github.com/longhorn/longhorn/issues/13606[#13606].
+
+==== V2 Volume Expansion
+
+Expanding a V2 volume while it is attaching no longer times out. During a replica rebuild, a V2 volume expansion is now reported as complete only after the block device is resized. Expanding an encrypted V2 volume by 16 MiB or less is now rejected.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14521[#14521] and https://github.com/longhorn/longhorn/issues/13993[#13993].
+
+==== Volume Attachment Cleanup for Force-Deleted Pods on Newer Kubernetes
+
+{longhorn-product-name} now removes the volume attachment of a force-deleted pod when Kubernetes reports `Waiting for detach` instead of `Multi-Attach error`. Kubernetes v1.35.9, v1.36.4, and v1.37.0 changed this event message. Previously, {longhorn-product-name} did not recognize the new message, so the replacement pod waited about 6 minutes for the volume.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14182[#14182].
+
+==== Hugepages Allocated From Another Pod's hugetlbfs
+
+The V2 instance manager now allocates hugepages only from its own hugepages volume. Previously, `spdk_tgt` could allocate them from the hugepages volume of another pod on the node, and that pod then stayed in `Terminating` when it was deleted.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14340[#14340].
+
+==== IPv4 Used for iSCSI on IPv6-First Dual-Stack Clusters
+
+A V1 volume is now exposed over iSCSI on the primary IP address of the instance-manager pod. Previously, when {longhorn-product-name} was installed as IPv6 single-stack in an IPv6-first dual-stack cluster, the volume could be exposed on the pod's IPv4 address.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14334[#14334].
+
+==== Volume Clone With Mismatched Encryption Settings
+
+{longhorn-product-name} now rejects a volume clone when one volume is encrypted and the other is not. Previously, cloning an unencrypted PVC into an encrypted StorageClass completed, but the new volume could not be mounted.
+
+For more information, see https://github.com/longhorn/longhorn/issues/14222[#14222].
+
+== Changes in v1.13.0
+
+=== V2 Data Engine
+
+==== General Availability
+
+The V2 Data Engine became generally available in {longhorn-product-name} v1.12.0. This milestone reflects improvements in stability, networking support, and feature maturity, making V2 volumes suitable for production use in supported environments.
+
+{longhorn-product-name} v1.13.0 builds on that GA foundation with xref:upgrades/longhorn-components/v2-instance-upgrade.adoc[live upgrade] for V2 volumes and a refined V2 linked-clone feature. It also continues to improve V2 volume stability. Live upgrade to v1.13.0 itself is not supported. See xref:_longhorn_system_upgrade[Longhorn System Upgrade] for the supported upgrade paths.
+
+For a summary of the current data engine behavior differences and feature support, see xref:data-engine-comparison.adoc[Data Engine Comparison].
+
+For more information, see https://github.com/longhorn/longhorn/issues/6229[#6229].
+
+==== Full Interrupt Mode
+
+Interrupt mode for the V2 Data Engine, available since v1.10.0, no longer polls for I/O completions in {longhorn-product-name} v1.13.0. The kernel wakes the V2 Data Engine when I/O completes, so idle instance-manager pods use little CPU. Latency can be slightly higher than in polling mode under sustained heavy I/O.
 
 Polling mode remains the default. To enable interrupt mode, set `data-engine-interrupt-mode-enabled` to `{"v2":"true"}`. The setting applies to all V2 volumes and can be changed only when no V2 volumes are attached.
 
@@ -84,7 +305,7 @@ For more information, see:
 * xref:v2-data-engine/interrupt-mode.adoc[Interrupt Mode Support]
 * xref:longhorn-system/settings.adoc#_data_engine_interrupt_mode_enabled[Data Engine Interrupt Mode Enabled]
 
-=== V2 Dedicated CPU Requirements
+==== V2 Dedicated CPU Requirements
 
 When assigning CPU cores to the V2 Data Engine, ensure that the V2 instance-manager pod has enough guaranteed CPU resources to cover the assigned cores. This provides dedicated CPU availability for SPDK reactors, prevents CPU contention, and helps maintain predictable performance and V2 Data Engine stability.
 
@@ -92,16 +313,16 @@ You can verify that the guaranteed CPU resources match the CPU cores specified b
 
 ==== CPU Isolation Enabled by Default
 
-{longhorn-product-name} v{patch-version} enables xref:longhorn-system/settings.adoc#_data_engine_cpu_isolation_enabled[Data Engine CPU Isolation Enabled] by default for the V2 Data Engine (`{"v2":"true"}`). This keeps hardware interrupts and other kernel work off the CPU cores used by the V2 Data Engine, so it is not interrupted while it processes I/O.
+{longhorn-product-name} v1.13.0 enables xref:longhorn-system/settings.adoc#_data_engine_cpu_isolation_enabled[Data Engine CPU Isolation Enabled] by default for the V2 Data Engine (`{"v2":"true"}`). This keeps hardware interrupts and other kernel work off the CPU cores used by the V2 Data Engine, so it is not interrupted while it processes I/O.
 
-CPU isolation applies only in polling mode. When [interrupt mode](#full-interrupt-mode) is enabled, {longhorn-product-name} skips it automatically regardless of this setting.
+CPU isolation applies only in polling mode. When xref:_full_interrupt_mode[interrupt mode] is enabled, {longhorn-product-name} skips it automatically regardless of this setting.
 
 For more information, see:
 * https://github.com/longhorn/longhorn/issues/13724[#13724]
 * https://github.com/longhorn/longhorn/issues/13973[#13973]
 * xref:longhorn-system/settings.adoc#_data_engine_cpu_isolation_enabled[Data Engine CPU Isolation Enabled]
 
-== Sharding Storage (Experimental)
+=== Sharding Storage (Experimental)
 
 {longhorn-product-name} v1.12.1 introduces storage sharding for the V2 Data Engine as an experimental feature. Instead of storing a full copy of the volume on each replica, sharding splits the volume into data and parity chunks using erasure coding and distributes them across multiple nodes. This allows a volume to grow beyond the capacity of a single disk or node while using less disk space to achieve the same level of fault tolerance.
 
@@ -109,9 +330,9 @@ Because this feature is experimental, it is intended for evaluation and testing 
 
 For more information, see https://github.com/longhorn/longhorn/issues/1061[#1061] and xref:v2-data-engine/sharding.adoc[Sharding Storage].
 
-== Important Fixes
+=== Important Fixes
 
-=== Linked-Clone Backup Restore
+==== Linked-Clone Backup Restore
 
 Backups of V2 linked-clone volumes now record the source volume and the snapshot the clone was created from. A restore fails if the source volume or that snapshot no longer exists.
 
@@ -119,7 +340,7 @@ Previously, the restore succeeded and produced a corrupted volume.
 
 For more information, see https://github.com/longhorn/longhorn/issues/13714[#13714] and xref:volumes/clone-volumes.adoc[CSI Volume Clone].
 
-=== CSI Volume Clone with Strict-Local Data Locality
+==== CSI Volume Clone with Strict-Local Data Locality
 
 When cloning a volume with `dataLocality: strict-local`, {longhorn-product-name} now attaches the clone for its data copy on a node that matches the volume's `nodeSelector` and `diskSelector`.
 
@@ -127,7 +348,7 @@ Previously, this node was chosen without checking the selectors, and `strict-loc
 
 For more information, see https://github.com/longhorn/longhorn/issues/12792[#12792].
 
-=== {longhorn-product-name} Node Removal After Kubernetes Node Deletion
+==== {longhorn-product-name} Node Removal After Kubernetes Node Deletion
 
 {longhorn-product-name} now allows you to clean up a {longhorn-product-name} node after the Kubernetes node was deleted without evicting it first. You can disable scheduling on the node, remove its remaining replicas and engines, and then delete it.
 
@@ -137,7 +358,7 @@ Evicting a node before deleting it from the cluster is still the recommended pro
 
 For more information, see https://github.com/longhorn/longhorn/issues/13494[#13494] and xref:nodes/graceful-node-removal.adoc[Graceful Node Removal].
 
-=== Backing Image Copies on IPv6 Clusters
+==== Backing Image Copies on IPv6 Clusters
 
 The backing image manager now copies backing images over the cluster's IP family and the storage network, like the other {longhorn-product-name} components.
 
@@ -145,26 +366,11 @@ Previously, it always used IPv4. On IPv6 single-stack and IPv6-first dual-stack 
 
 For more information, see https://github.com/longhorn/longhorn/issues/13864[#13864] and xref:snapshots-backups/backing-image-backups.adoc[Backing Image].
 
-== General
+=== Scheduling
 
-=== Kubernetes Version Requirement
+==== Volume Topology Constraint
 
-Because the CSI external provisioner is upgraded to v6.3.0, all clusters must be running Kubernetes v1.34 or later before upgrading to {longhorn-product-name} v{patch-version}.
-
-=== Manual Checks Before Upgrade
-
-Automated pre-upgrade checks do not cover all scenarios. Manual checks via kubectl or the UI are recommended:
-
-* Detach all V2 Data Engine volumes and ensure their replicas are stopped before upgrading to v1.13.0.
-* Avoid upgrading when volumes are in the "Faulted" state, as unusable replicas may be deleted, causing permanent data loss if no backups exist.
-* Avoid upgrading if a failed BackingImage exists. See xref:snapshots-backups/backing-image-backups.adoc[Backing Image] for details.
-* Creating a xref:snapshots-backups/system-backups/create-system-backup.adoc[Longhorn system backup] before upgrading is recommended to ensure recoverability.
-
-== Scheduling
-
-=== Volume Topology Constraint
-
-{longhorn-product-name} v{patch-version} adds the `volumeTopology` StorageClass parameter to keep a volume's replicas in the zone or region where it was provisioned. Previously, zone labels only spread replicas apart, so a rebuild could place a replica in a different zone from the workload.
+{longhorn-product-name} v1.13.0 adds the `volumeTopology` StorageClass parameter to keep a volume's replicas in the zone or region where it was provisioned. Previously, zone labels only spread replicas apart, so a rebuild could place a replica in a different zone from the workload.
 
 * `any` (default): no constraint.
 * `zonal`: replicas stay in the zone chosen at provisioning time, including during rebuilds and replica count changes. With `WaitForFirstConsumer`, this is the zone the pod is scheduled to.
@@ -174,25 +380,25 @@ If the chosen zone or region has no capacity, scheduling waits rather than falli
 
 For more information, see https://github.com/longhorn/longhorn/issues/13493[#13493] and xref:nodes/topology-aware-provisioning.adoc[Topology-Aware Provisioning].
 
-=== Scheduler Extender
+==== Scheduler Extender
 
-{longhorn-product-name} v{patch-version} adds a scheduler extender that lets kube-scheduler check actual {longhorn-product-name} disk capacity when placing pods. Without it, kube-scheduler relies on `CSIStorageCapacity` objects, which have three limitations:
+{longhorn-product-name} v1.13.0 adds a scheduler extender that lets kube-scheduler check actual {longhorn-product-name} disk capacity when placing pods. Without it, kube-scheduler relies on `CSIStorageCapacity` objects, which have three limitations:
 
 * The reported capacity lags behind when many pods are created at once.
 * A pod with several PVCs is not checked against the combined space it needs across disks.
 * A pod whose PVCs are already bound is rescheduled without any capacity check.
 
-The extender reads {longhorn-product-name} node and disk state directly. It also pins a restarted pod to the node that already holds all of its replicas, which makes it most useful for volumes with `best-effort` data locality.
+The extender reads {longhorn-product-name} node and disk state directly. It also pins a restarted pod to the node that already holds all its replicas, which makes it most useful for volumes with `best-effort` data locality.
 
 The extender runs inside longhorn-manager under leader election, so there is no extra component to deploy. It requires a change to the kube-scheduler configuration, which is not possible on managed Kubernetes offerings such as GKE and EKS.
 
 For more information, see https://github.com/longhorn/longhorn/issues/12591[#12591].
 
-== Resource Efficiency
+=== Resource Efficiency
 
-=== Longhorn Global Manager
+==== Longhorn Global Manager
 
-{longhorn-product-name} v{patch-version} moves the cluster-wide pod and PV controllers out of the longhorn-manager DaemonSet into a new `longhorn-global-manager` Deployment. Previously, every longhorn-manager pod watched every pod in the cluster, so kube-apiserver load and longhorn-manager memory grew with the number of nodes and pods. Now one elected leader runs these controllers, and longhorn-manager watches only the `longhorn-system` namespace.
+{longhorn-product-name} v1.13.0 moves the cluster-wide pod and PV controllers out of the longhorn-manager DaemonSet into a new `longhorn-global-manager` Deployment. Previously, every longhorn-manager pod watched every pod in the cluster, so kube-apiserver load and longhorn-manager memory grew with the number of nodes and pods. Now one elected leader runs these controllers, and longhorn-manager watches only the `longhorn-system` namespace.
 
 The Deployment is created on install and upgrade, with three replicas by default (`longhornGlobalManager.replicas`): one leader and two standby replicas ready to take over. Before upgrading, make sure at least one of its pods can be scheduled. See xref:upgrades/longhorn-components/upgrade-longhorn-manager.adoc[Upgrading Longhorn Manager].
 
@@ -203,11 +409,11 @@ For more information, see:
 * xref:installation-setup/installation/helm-values.adoc#_longhorn_global_manager_settings[Longhorn Global Manager Settings]
 * xref:longhorn-system/networking/networking.adoc#_longhorn_global_manager[Networking]
 
-== Snapshots and Backups
+=== Snapshots and Backups
 
-=== Volume Group Snapshot Support
+==== Volume Group Snapshot Support
 
-{longhorn-product-name} v{patch-version} can snapshot a set of volumes as one group with a single request. You can create snapshot groups from the {longhorn-product-name} UI, with kubectl, or by creating Kubernetes `VolumeGroupSnapshot` objects through CSI. The CSI path also supports group backups.
+{longhorn-product-name} v1.13.0 can snapshot a set of volumes as one group with a single request. You can create snapshot groups from the {longhorn-product-name} UI, with kubectl, or by creating Kubernetes `VolumeGroupSnapshot` objects through CSI. The CSI path also supports group backups.
 
 The UI and kubectl paths work out of the box. The CSI path is disabled by default: it requires the VolumeGroupSnapshot CRDs, the `CSIVolumeGroupSnapshot` feature gate on the snapshot-controller, and a {longhorn-product-name} toggle. For the setup steps, see xref:snapshots-backups/csi-snapshots/enable-csi-volume-group-snapshot-support.adoc[Enable CSI Volume Group Snapshot Support].
 
@@ -224,24 +430,24 @@ For more information, see:
 * xref:snapshots-backups/snapshot-groups.adoc[Create a Snapshot Group]
 * xref:snapshots-backups/csi-snapshots/csi-volume-group-snapshot.adoc[CSI VolumeGroupSnapshot Associated with Longhorn Snapshot Group]
 
-=== Age-Based Retention for Recurring Jobs
+==== Age-Based Retention for Recurring Jobs
 
-{longhorn-product-name} v{patch-version} adds an `age-based` retention policy for snapshot, backup, and system backup recurring jobs. Set `retentionPolicy` to `age-based` and `retainAge` to a duration such as `720h`. On each run, the job deletes snapshots or backups older than `retainAge`, regardless of how many exist or how often the job runs. Supported units are `s`, `m`, and `h`, so write `24h` for one day.
+{longhorn-product-name} v1.13.0 adds an `age-based` retention policy for snapshot, backup and system backup recurring jobs. Set `retentionPolicy` to `age-based` and `retainAge` to a duration such as `720h`. On each run, the job deletes snapshots or backups older than `retainAge`, regardless of how many exist or how often the job runs. Supported units are `s`, `m`, and `h`, so write `24h` for one day.
 
 The `count-based` policy remains the default, and existing recurring jobs keep it after the upgrade, so their behavior does not change. The two policies do not combine: `count-based` ignores `retainAge`, and `age-based` ignores `retain`.
 
 For more information, see https://github.com/longhorn/longhorn/issues/12060[#12060].
 
-== Networking
+=== Networking
 
-=== Internal Network Policies
+==== Internal Network Policies
 
 {longhorn-product-name} v1.12.1 enables ingress `NetworkPolicy` resources for internal component endpoints and RPCs by default, including the instance-manager gRPC endpoint used for engine control. The policies take effect only when the CNI plugin enforces `NetworkPolicy`. Otherwise, the resources are created but have no effect. For details, see xref:longhorn-system/networking/network-policy.adoc[Network Policy].
 
 {longhorn-product-name} v1.12.2 resolves the CNI compatibility issues found in v1.12.1 by providing two Helm values to manage the affected traffic paths:
 
-* *`networkPolicies.v1DataEngineInitiatorSourceCIDRs`*: Controls source filtering for V1 iSCSI on TCP port 3260. An empty list leaves this port without source filtering, allowing any source that can reach instance-manager to connect to TCP/3260. If populated, the CIDRs restrict connections to the effective sources observed by the CNI, so the required values are CNI-specific.
-* *`networkPolicies.recoveryBackendAdditionalIngressPorts`*: Adds TCP ingress ports to the recovery backend (defaults to an empty list). Add `15008` when using Istio Ambient, which uses HTTP-Based Overlay Network Environment (HBONE) on this port. This should only be configured for applicable mesh transports.
+* *`networkPolicies.v1DataEngineInitiatorSourceCIDRs`*: It controls source filtering for V1 iSCSI on TCP port 3260. Starting in v1.13.1, an empty list renders no TCP/3260 rule. See xref:_vi_iscsi_rule_removed_from_the_default_instance_manager_networkpolicy[V1 iSCSI Rule Removed From the Default Instance Manager NetworkPolicy]. If populated, the CIDRs restrict connections to the effective sources observed by the CNI, so the required values are CNI-specific.
+* *`networkPolicies.recoveryBackendAdditionalIngressPorts`*: It adds TCP ingress ports to the recovery back end (defaults to an empty list). Add `15008` when using Istio Ambient, which uses HTTP-Based Overlay Network Environment (HBONE) on this port. This should only be configured for applicable mesh transports.
 
 For the Kubernetes distribution and CNI combinations validated with `networkPolicies.restrictInternalTraffic` enabled, see xref:installation-setup/best-practices.adoc#_cni_plugin_compatibility[CNI Plugin Compatibility]. If your combination is not listed, test the policies in a non-production environment before upgrading.
 
@@ -250,9 +456,9 @@ For the Kubernetes distribution and CNI combinations validated with `networkPoli
 ServiceMonitor discovery does not automatically authorize network traffic. Cross-namespace Prometheus scrapers might be blocked by the Longhorn Manager's network policy. To allow this traffic, apply a scoped additive policy as detailed in the xref:observability/configure-prometheus-grafana.adoc[Prometheus and Grafana setup] guide.
 ====
 
-For Helm installations, opt out by explicitly setting `networkPolicies.restrictInternalTraffic=false` in the values file or passing `--set networkPolicies.restrictInternalTraffic=false` when running or retrying `helm upgrade`. Use `--reuse-values` with `helm upgrade` when appropriate to retain previous release settings. Keep this separate from `networkPolicies.enabled`, which controls only the UI frontend policy. See the https://helm.sh/docs/helm/helm_upgrade/[Helm upgrade documentation] for command behavior.
+For Helm installations, opt out by explicitly setting `networkPolicies.restrictInternalTraffic=false` in the values file or passing `--set networkPolicies.restrictInternalTraffic=false` when running or retrying `helm upgrade`. Use `--reuse-values` with `helm upgrade` when appropriate to retain previous release settings. Keep this separate from `networkPolicies.enabled`, which controls only the UI front end policy. See the https://helm.sh/docs/helm/helm_upgrade/[Helm upgrade documentation] for command behavior.
 
-After a successful upgrade with `networkPolicies.restrictInternalTraffic=false`, the six internal NetworkPolicy templates render nothing (they are excluded from the output), and policies owned by the Helm release are removed. Preview the rendered output with `helm upgrade --dry-run` or `helm template`; do not add `--reuse-values` to `helm template`. If installed, `helm diff` can optionally compare the changes.
+After a successful upgrade with `networkPolicies.restrictInternalTraffic=false`, the six internal NetworkPolicy templates render nothing (they are excluded from the output), and policies owned by the Helm release are removed. Preview the rendered output with `helm upgrade --dry-run` or `helm template`. Do not add `--reuse-values` to `helm template`. If installed, `helm diff` can optionally compare the changes.
 
 For manifest installations, delete only these six internal NetworkPolicy resources:
 
