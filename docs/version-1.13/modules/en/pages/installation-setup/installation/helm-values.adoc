@@ -1,7 +1,7 @@
 = Helm Values
 :description: Configure Helm values to customize deployment settings for components like Longhorn Manager, Longhorn Driver, and SUSE Storage UI by modifying parameters
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-09-30
+:revdate: 2026-12-01
 :page-revdate: {revdate}
 :current-version: {page-component-version}
 
@@ -63,7 +63,12 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 | `networkPolicies.type`
 | string
 | `"k3s"`
-| Distribution that determines the policy for allowing access for an ingress. (Options: "k3s", "rke2", "rke1")
+| Distribution that determines the policy for allowing access for an ingress. (Options: `"k3s"`, `"rke2"`, `"rke1"`)
+
+| `networkPolicies.v1DataEngineInitiatorSourceCIDRs`
+| list
+| `[]`
+| Source CIDRs allowed to access the V1 iSCSI target on TCP/3260 of instance-manager pods when `restrictInternalTraffic` is enabled. When empty, no dedicated TCP/3260 ingress rule is generated. Access remains subject to the existing instance-manager `NetworkPolicy` rules and the Kubernetes node-local traffic allowance. Set this value if the CNI does not exempt node-originated iSCSI traffic from `NetworkPolicy` enforcement, or if iSCSI initiators outside the node require access. Use the narrowest CIDRs matching the effective source addresses observed by the CNI.
 |===
 
 === Image Settings
@@ -222,7 +227,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 | NodePort port number for {longhorn-product-name} UI. When unspecified, {longhorn-product-name} selects a free port between 30000 and 32767.
 
 | `service.ui.type`
-| Service type for {longhorn-product-name} UI. (Options: "ClusterIP", "NodePort", "LoadBalancer", "Rancher-Proxy")
+| Service type for {longhorn-product-name} UI. (Options: `"ClusterIP"`, `"NodePort"`, `"LoadBalancer"`, `"Rancher-Proxy"`)
 |===
 
 === StorageClass Settings
@@ -273,7 +278,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 | `persistence.defaultDataLocality`
 | string
 | `"disabled"`
-| Data locality of the default Longhorn StorageClass. (Options: "disabled", "best-effort")
+| Data locality of the default Longhorn StorageClass. (Options: `"disabled"`, `"best-effort"`)
 
 | `persistence.defaultFsType`
 | string
@@ -313,7 +318,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 | `persistence.reclaimPolicy`
 | string
 | `"Delete"`
-| Reclaim policy that provides instructions for handling of a volume after its claim is released. (Options: "Retain", "Delete")
+| Reclaim policy that provides instructions for handling of a volume after its claim is released. (Options: `"Retain"`, `"Delete"`)
 
 | `persistence.recurringJobSelector.enable`
 | bool
@@ -328,7 +333,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 | `persistence.removeSnapshotsDuringFilesystemTrim`
 | string
 | `"ignored"`
-| Setting that allows you to enable automatic snapshot removal during file system trim for a Longhorn StorageClass. (Options: "ignored", "enabled", "disabled")
+| Setting that allows you to enable automatic snapshot removal during file system trim for a Longhorn StorageClass. (Options: `"ignored"`, `"enabled"`, `"disabled"`)
 |===
 
 === CSI Settings
@@ -529,12 +534,12 @@ The following settings apply to the xref:glossary/glossary.adoc#_longhorn_global
 | `ingress.path`
 | string
 | `"/"`
-| Default ingress path. You can access the {longhorn-product-name} UI by following the full ingress path {\{host}}+{\{path}}.
+| Default ingress path. You can access the {longhorn-product-name} UI by following the full ingress path `{\{host}}+{\{path}}`.
 
 | `ingress.pathType`
 | string
 | `"ImplementationSpecific"`
-| Ingress path type. To maintain backward compatibility, the default value is "ImplementationSpecific".
+| Ingress path type. To maintain backward compatibility, the default value is `"ImplementationSpecific"`.
 
 | `ingress.secrets`
 | string
@@ -636,7 +641,7 @@ You can install {longhorn-product-name} in an air-gapped environment with a priv
 
 | `defaultBackupStore.backupTarget`
 | `""`
-| Endpoint used to access the default backupstore. (Options: "NFS", "CIFS", "AWS", "GCP", "AZURE")
+| Endpoint used to access the default backupstore. (Options: `"NFS"`, `"CIFS"`, `"AWS"`, `"GCP"`, `"AZURE"`)
 
 | `defaultBackupStore.backupTargetCredentialSecret`
 | `""`
@@ -644,7 +649,7 @@ You can install {longhorn-product-name} in an air-gapped environment with a priv
 
 | `defaultBackupStore.pollInterval`
 | `""`
-| Number of seconds that {longhorn-product-name} waits before checking the default backupstore for new backups. The default value is "300". When the value is "0", polling is disabled.
+| Number of seconds that {longhorn-product-name} waits before checking the default backupstore for new backups. The default value is `"300"`. When the value is `"0"`, polling is disabled.
 
 | `enableGoCoverDir`
 | `false`
@@ -705,7 +710,7 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Number of minutes that {longhorn-product-name} waits before cleaning up the backing image file when no replicas in the disk are using it.
 
 | `defaultSettings.backingImageRecoveryWaitInterval`
-| Number of seconds that {longhorn-product-name} waits before downloading a backing image file again when the status of all image disk files changes to "failed" or "unknown".
+| Number of seconds that {longhorn-product-name} waits before downloading a backing image file again when the status of all image disk files changes to `"failed"` or `"unknown"`.
 
 | `defaultSettings.backupCompressionMethod`
 | Setting that allows you to specify a backup compression method.
@@ -714,13 +719,13 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Maximum number of worker threads that can concurrently run for each backup.
 
 | `defaultSettings.concurrentAutomaticEngineUpgradePerNodeLimit`
-| Maximum number of engines that are allowed to concurrently upgrade on each node after Longhorn Manager is upgraded. When the value is "0", {longhorn-product-name} does not automatically upgrade volume engines to the new default engine image version.
+| Maximum number of engines that are allowed to concurrently upgrade on each node after Longhorn Manager is upgraded. When the value is `"0"`, {longhorn-product-name} does not automatically upgrade volume engines to the new default engine image version.
 
 | `defaultSettings.concurrentReplicaRebuildPerNodeLimit`
 | Maximum number of replicas that can be concurrently rebuilt on each node.
 
 | `defaultSettings.concurrentVolumeBackupRestorePerNodeLimit`
-| Maximum number of volumes that can be concurrently restored on each node using a backup. When the value is "0", restoration of volumes using a backup is disabled.
+| Maximum number of volumes that can be concurrently restored on each node using a backup. When the value is `"0"`, restoration of volumes using a backup is disabled.
 
 | `defaultSettings.createDefaultDiskLabeledNodes`
 | Setting that allows {longhorn-product-name} to automatically create a default disk only on nodes with the label "node.longhorn.io/create-default-disk=true" (if no other disks exist). When this setting is disabled, {longhorn-product-name} creates a default disk on each node that is added to the cluster.
@@ -735,10 +740,10 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Default path for storing data on a host. The default value is `"/var/lib/longhorn/"`.
 
 | `defaultSettings.defaultLonghornStaticStorageClass`
-| Default Longhorn StorageClass. "storageClassName" is assigned to PVs and PVCs that are created for an existing Longhorn volume. "storageClassName" can also be used as a label, so it is possible to use a Longhorn StorageClass to bind a workload to an existing PV without creating a Kubernetes StorageClass object. The default value is "longhorn-static".
+| Default Longhorn StorageClass. "storageClassName" is assigned to PVs and PVCs that are created for an existing Longhorn volume. "storageClassName" can also be used as a label, so it is possible to use a Longhorn StorageClass to bind a workload to an existing PV without creating a Kubernetes StorageClass object. The default value is `"longhorn-static"`.
 
 | `defaultSettings.defaultReplicaCount`
-| Default number of replicas for volumes created using the {longhorn-product-name} UI. For Kubernetes configuration, modify the `numberOfReplicas` field in the StorageClass. The default value is "3".
+| Default number of replicas for volumes created using the {longhorn-product-name} UI. For Kubernetes configuration, modify the `numberOfReplicas` field in the StorageClass. The default value is `"3"`.
 
 | `defaultSettings.deletingConfirmationFlag`
 | Flag that prevents accidental uninstallation of {longhorn-product-name}.
@@ -756,19 +761,19 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Setting that temporarily prevents all attempts to purge volume snapshots.
 
 | `defaultSettings.engineReplicaTimeout`
-| Timeout between the Longhorn Engine and replicas. Specify a value between "8" and "30" seconds. The default value is "8".
+| Timeout between the Longhorn Engine and replicas. Specify a value between `"8"` and `"30"` seconds. The default value is `"8"`.
 
 | `defaultSettings.failedBackupTTL`
-| Number of minutes that {longhorn-product-name} keeps a failed backup resource. When the value is "0", automatic deletion is disabled.
+| Number of minutes that {longhorn-product-name} keeps a failed backup resource. When the value is `"0"`, automatic deletion is disabled.
 
 | `defaultSettings.fastReplicaRebuildEnabled`
-| Setting that allows fast rebuilding of replicas using the checksum of snapshot disk files. Before enabling this setting, you must set the snapshot-data-integrity value to "enable" or "fast-check".
+| Setting that allows fast rebuilding of replicas using the checksum of snapshot disk files. Before enabling this setting, you must set the snapshot-data-integrity value to "enable" or `"fast-check"`.
 
 | `defaultSettings.freezeFilesystemForSnapshot`
 | Setting that freezes the file system on the root partition before a snapshot is created.
 
 | `defaultSettings.guaranteedInstanceManagerCPU`
-| Percentage of the total allocatable CPU resources on each node to be reserved for each instance manager pod when the V1 Data Engine is enabled. The default value is "12".
+| Percentage of the total allocatable CPU resources on each node to be reserved for each instance manager pod when the V1 Data Engine is enabled. The default value is `"12"`.
 
 | `defaultSettings.kubernetesClusterAutoscalerEnabled`
 | Setting that notifies {longhorn-product-name} that the cluster is using the Kubernetes Cluster Autoscaler.
@@ -798,13 +803,13 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | PriorityClass for system-managed Longhorn components. This setting can help prevent Longhorn components from being evicted under Node Pressure. Notice that this is applied to {longhorn-product-name} user-deployed components by default if there are no priority class values set yet, such as `longhornManager.priorityClass`.
 
 | `defaultSettings.recurringFailedJobsHistoryLimit`
-| Maximum number of failed recurring backup and snapshot jobs to be retained. When the value is "0", a history of failed recurring jobs is not retained.
+| Maximum number of failed recurring backup and snapshot jobs to be retained. When the value is `"0"`, a history of failed recurring jobs is not retained.
 
 | `defaultSettings.recurringJobMaxRetention`
 | Maximum number of snapshots or backups to be retained.
 
 | `defaultSettings.recurringSuccessfulJobsHistoryLimit`
-| Maximum number of successful recurring backup and snapshot jobs to be retained. When the value is "0", a history of successful recurring jobs is not retained.
+| Maximum number of successful recurring backup and snapshot jobs to be retained. When the value is `"0"`, a history of successful recurring jobs is not retained.
 
 | `defaultSettings.removeSnapshotsDuringFilesystemTrim`
 | Setting that allows {longhorn-product-name} to automatically mark the latest snapshot and its parent files as removed during a file system trim. {longhorn-product-name} does not remove snapshots containing multiple child files.
@@ -846,19 +851,19 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Maximum snapshot count for a volume. The value should be between 2 to 250.
 
 | `defaultSettings.storageMinimalAvailablePercentage`
-| Percentage of minimum available disk capacity. When the minimum available capacity exceeds the total available capacity, the disk becomes unschedulable until more space is made available for use. The default value is "25".
+| Percentage of minimum available disk capacity. When the minimum available capacity exceeds the total available capacity, the disk becomes unschedulable until more space is made available for use. The default value is `"25"`.
 
 | `defaultSettings.storageNetwork`
 | Storage network for in-cluster traffic. When unspecified, {longhorn-product-name} uses the Kubernetes cluster network.
 
 | `defaultSettings.storageOverProvisioningPercentage`
-| Percentage of storage that can be allocated relative to hard drive capacity. The default value is "100".
+| Percentage of storage that can be allocated relative to hard drive capacity. The default value is `"100"`.
 
 | `defaultSettings.storageReservedPercentageForDefaultDisk`
 | Percentage of disk space that is not allocated to the default disk on each new Longhorn node.
 
 | `defaultSettings.supportBundleFailedHistoryLimit`
-| Maximum number of failed support bundles that can exist in the cluster. When the value is "0", {longhorn-product-name} automatically purges all failed support bundles.
+| Maximum number of failed support bundles that can exist in the cluster. When the value is `"0"`, {longhorn-product-name} automatically purges all failed support bundles.
 
 | `defaultSettings.systemManagedComponentsNodeSelector`
 | Node selector for system-managed Longhorn components.
@@ -879,7 +884,7 @@ During installation, you can either allow {longhorn-product-name} to use the def
 | Setting that allows you to enable the V2 Data Engine, which is based on the Storage Performance Development Kit (SPDK).
 
 | `defaultSettings.v2DataEngineGuaranteedInstanceManagerCPU`
-| Number of millicpus on each node to be reserved for each Instance Manager pod when the V2 Data Engine is enabled. The default value is "1250".
+| Number of millicpus on each node to be reserved for each Instance Manager pod when the V2 Data Engine is enabled. The default value is `"1250"`.
 
 | `defaultSettings.v2DataEngineHugepageLimit`
 | Setting that allows you to configure maximum huge page size (in MiB) for the V2 Data Engine.
