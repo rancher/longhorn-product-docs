@@ -1,7 +1,7 @@
 = Helm Values
 :description: Configure Helm values to customize deployment settings for components like Longhorn Manager, Longhorn Driver, and SUSE Storage UI by modifying parameters
 :page-languages: [en, de, es, fr, ja, pt, zh]
-:revdate: 2026-12-01
+:revdate: 2026-12-15
 :page-revdate: {revdate}
 :current-version: {page-component-version}
 
@@ -83,7 +83,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.attacher.tag`
 | string
-| `"v4.13.0"`
+| `"v4.13.1-20261210"`
 | Tag for the CSI attacher image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.csi.livenessProbe.repository`
@@ -93,7 +93,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.livenessProbe.tag`
 | string
-| `"v2.20.0"`
+| `"v2.20.1-20261210"`
 | Tag for the CSI liveness probe image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.csi.nodeDriverRegistrar.repository`
@@ -103,7 +103,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.nodeDriverRegistrar.tag`
 | string
-| `"v2.18.0"`
+| `"2.18.1-20261210"`
 | Tag for the CSI Node Driver Registrar image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.csi.provisioner.repository`
@@ -113,7 +113,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.provisioner.tag`
 | string
-| `"v6.3.0"`
+| `"v6.4.1-20261210"`
 | Tag for the CSI Provisioner image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.csi.resizer.repository`
@@ -123,7 +123,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.resizer.tag`
 | string
-| `"v2.2.1"`
+| `"v2.3.1-20261210"`
 | Tag for the CSI Resizer image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.csi.snapshotter.repository`
@@ -133,7 +133,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.csi.snapshotter.tag`
 | string
-| `"v8.6.0"`
+| `"v8.7.1-20261210"`
 | Tag for the CSI Snapshotter image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.longhorn.backingImageManager.repository`
@@ -143,7 +143,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.backingImageManager.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the Backing Image Manager image. When unspecified, {longhorn-product-name} uses the default value.
 
 | `image.longhorn.engine.repository`
@@ -153,7 +153,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.engine.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the Longhorn Engine image.
 
 | `image.longhorn.instanceManager.repository`
@@ -163,7 +163,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.instanceManager.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the Longhorn Instance Manager image.
 
 | `image.longhorn.manager.repository`
@@ -173,7 +173,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.manager.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the Longhorn Manager image.
 
 | `image.longhorn.shareManager.repository`
@@ -183,7 +183,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.shareManager.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the Longhorn Share Manager image.
 
 | `image.longhorn.supportBundleKit.repository`
@@ -193,7 +193,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.supportBundleKit.tag`
 | string
-| `"v0.0.98"`
+| `"v1.1.5"`
 | Tag for the Longhorn Support Bundle Manager image.
 
 | `image.longhorn.ui.repository`
@@ -203,7 +203,7 @@ The `values.yaml` file contains items used to tweak a deployment of this chart.
 
 | `image.longhorn.ui.tag`
 | string
-| `"v1.13.0"`
+| `"v1.13.1"`
 | Tag for the {longhorn-product-name} UI image.
 
 | `image.pullPolicy`
@@ -453,6 +453,11 @@ The following settings apply to the xref:glossary/glossary.adoc#_longhorn_global
 | list
 | `[]`
 | Node tolerations for global manager pods.
+
+| `longhornGlobalManager.topologySpreadConstraints`
+| list
+| `[]`
+| Topology spread constraints for global manager pods. Unlike `longhornGlobalManager.affinity`, these can guarantee that replicas stay spread across a topology domain during a rolling update or a mass reschedule.
 |===
 
 === Longhorn Driver Settings
