@@ -1,0 +1,10 @@
+# SUSE Storage releases. Each version of the storage component is a
+# release. The versions and their prerelease flag come from antora.yml.
+#
+# The PDF build in dsc-style-bundle reads this file. With
+# "releases: versions", the release selector and release-url-layout
+# ignore it, so the site does not change.
+
+product:
+  component: storage
+releases: versions
